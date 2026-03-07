@@ -1,10 +1,17 @@
+
 services:
   - type: web
     name: inventario-soldadura
     env: node
-    plan: free
-    buildCommand: "pnpm install && pnpm build"
-    startCommand: "node server/index.js"
+    rootDir: server
+    buildCommand: |
+      cd ../client
+      npm install
+      npm run build
+      cd ../server
+      npm install
+      npm run build
+    startCommand: node dist/index.js
     envVars:
       - key: NODE_VERSION
-        value: 20
+        value: 18
