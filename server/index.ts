@@ -1,3 +1,16 @@
+import path from "path";
+import express from "express";
+
+const app = express();
+const __dirname = path.resolve();
+
+// Servir frontend compilado
+app.use(express.static(path.join(__dirname, "../client/dist")));
+
+app.get("*", (req, res) => {
+  res.sendFile(path.join(__dirname, "../client/dist/index.html"));
+});
+
 import express from "express";
 import { createServer } from "http";
 import path from "path";
