@@ -98,13 +98,11 @@ export default function Home() {
     localStorage.setItem("soldadura_materiales", JSON.stringify(data));
   };
 
-  // Guardar consumos
   const saveConsumos = (data: Consumo[]) => {
     setConsumos(data);
     localStorage.setItem("soldadura_consumos", JSON.stringify(data));
   };
 
-  // Guardar pedidos
   const savePedidos = (data: Pedido[]) => {
     setPedidos(data);
     localStorage.setItem("soldadura_pedidos", JSON.stringify(data));
@@ -117,20 +115,18 @@ export default function Home() {
       return;
     }
 
+    const newMaterial: Material = {
+      id: editingId || `MAT-${Math.random().toString(36).substr(2, 9).toUpperCase()}`,
+      ...formData,
+      createdAt: new Date().toISOString(),
+    };
+
     if (editingId) {
-      const updated = materiales.map(m =>
-        m.id === editingId ? { ...m, ...formData } : m
-      );
-      saveMateriales(updated);
+      saveMateriales(materiales.map(m => m.id === editingId ? newMaterial : m));
       toast.success("Material actualizado");
     } else {
-      const newMaterial: Material = {
-        id: `MAT-${String(materiales.length + 1).padStart(3, "0")}`,
-        ...formData,
-        createdAt: new Date().toISOString(),
-      };
       saveMateriales([...materiales, newMaterial]);
-      toast.success("Material agregado");
+      toast.success("Material registrado");
     }
 
     setShowDialog(false);
@@ -138,12 +134,8 @@ export default function Home() {
     setFormData({ nombre: "", categoria: "", proveedor: "", stockInicial: 0, stockMinimo: 0 });
   };
 
-  const handleDeleteMaterial = (id: string) => {
-    saveMateriales(materiales.filter(m => m.id !== id));
-    toast.success("Material eliminado");
-  };
-
   const handleEditMaterial = (material: Material) => {
+    setEditingId(material.id);
     setFormData({
       nombre: material.nombre,
       categoria: material.categoria,
@@ -151,32 +143,44 @@ export default function Home() {
       stockInicial: material.stockInicial,
       stockMinimo: material.stockMinimo,
     });
-    setEditingId(material.id);
     setDialogType("material");
     setShowDialog(true);
+  };
+
+  const handleDeleteMaterial = (id: string) => {
+    saveMateriales(materiales.filter(m => m.id !== id));
+    toast.success("Material eliminado");
   };
 
   // ===== CONSUMOS =====
   const handleSaveConsumo = () => {
     if (!consumoFormData.materialId || consumoFormData.cantidad <= 0) {
-      toast.error("Por favor completa todos los campos");
+      toast.error("Datos de consumo inválidos");
       return;
     }
 
     const material = materiales.find(m => m.id === consumoFormData.materialId);
-    if (!material) {
-      toast.error("Material no encontrado");
+    if (!material) return;
+
+    if (material.stockInicial < consumoFormData.cantidad) {
+      toast.error("Stock insuficiente");
       return;
     }
 
     const newConsumo: Consumo = {
-      id: `CON-${String(consumos.length + 1).padStart(3, "0")}`,
-      materialId: consumoFormData.materialId,
+      id: `CON-${Math.random().toString(36).substr(2, 9).toUpperCase()}`,
+      materialId: material.id,
       materialNombre: material.nombre,
       cantidad: consumoFormData.cantidad,
-      fecha: new Date().toISOString().split("T")[0],
+      fecha: new Date().toLocaleDateString("es-ES"),
     };
 
+    // Actualizar stock
+    const updatedMateriales = materiales.map(m =>
+      m.id === material.id ? { ...m, stockInicial: m.stockInicial - consumoFormData.cantidad } : m
+    );
+
+    saveMateriales(updatedMateriales);
     saveConsumos([...consumos, newConsumo]);
     toast.success("Consumo registrado");
     setShowDialog(false);
@@ -191,23 +195,20 @@ export default function Home() {
   // ===== PEDIDOS =====
   const handleSavePedido = () => {
     if (!pedidoFormData.materialId || pedidoFormData.cantidad <= 0) {
-      toast.error("Por favor completa todos los campos");
+      toast.error("Datos de pedido inválidos");
       return;
     }
 
     const material = materiales.find(m => m.id === pedidoFormData.materialId);
-    if (!material) {
-      toast.error("Material no encontrado");
-      return;
-    }
+    if (!material) return;
 
     const newPedido: Pedido = {
-      id: `PED-${String(pedidos.length + 1).padStart(3, "0")}`,
-      materialId: pedidoFormData.materialId,
+      id: `PED-${Math.random().toString(36).substr(2, 9).toUpperCase()}`,
+      materialId: material.id,
       materialNombre: material.nombre,
       cantidad: pedidoFormData.cantidad,
       estado: pedidoFormData.estado,
-      fecha: new Date().toISOString().split("T")[0],
+      fecha: new Date().toLocaleDateString("es-ES"),
     };
 
     savePedidos([...pedidos, newPedido]);
@@ -301,35 +302,47 @@ export default function Home() {
 
   const filteredConsumos = consumos.filter(c =>
     c.materialNombre.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    c.materialId.toLowerCase().includes(searchTerm.toLowerCase())
+    c.id.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   const filteredPedidos = pedidos.filter(p =>
     p.materialNombre.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    p.materialId.toLowerCase().includes(searchTerm.toLowerCase())
+    p.id.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   const totalMateriales = materiales.length;
-  const totalStock = materiales.reduce((sum, m) => sum + m.stockInicial, 0);
+  const totalStock = materiales.reduce((acc, m) => acc + m.stockInicial, 0);
   const stockBajo = materiales.filter(m => m.stockInicial < m.stockMinimo).length;
-  const totalConsumos = consumos.reduce((sum, c) => sum + c.cantidad, 0);
+  const totalConsumos = consumos.length;
   const totalPedidos = pedidos.length;
   const pedidosPendientes = pedidos.filter(p => p.estado === "Pendiente").length;
 
   return (
-    <div className="min-h-screen bg-background">
-      {/* Header */}
-      <div className="bg-primary text-primary-foreground p-8 shadow-md">
-        <div className="container mx-auto">
-          <h1 className="text-4xl font-extrabold tracking-tight mb-2">SOLDADURA PRO</h1>
-          <p className="text-primary-foreground/80 font-medium">Control de Inventario - Curso de Soldadura</p>
+    <div className="min-h-screen bg-[#F8F9FA] text-foreground font-sans">
+      <header className="bg-[#1A1A1A] text-white py-8 px-6 shadow-xl">
+        <div className="max-w-7xl mx-auto flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <div className="p-3 bg-primary rounded-xl shadow-lg shadow-primary/20">
+              <Package className="w-8 h-8 text-primary-foreground" />
+            </div>
+            <div>
+              <h1 className="text-3xl font-black tracking-tighter uppercase">SOLDADURA PRO</h1>
+              <p className="text-muted-foreground font-medium text-sm tracking-widest opacity-80 uppercase">Control de Inventario</p>
+            </div>
+          </div>
+          <div className="hidden md:block text-right">
+            <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-1">Estado del Sistema</p>
+            <div className="flex items-center gap-2 justify-end">
+              <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
+              <span className="text-sm font-bold">OPERATIVO</span>
+            </div>
+          </div>
         </div>
-      </div>
+      </header>
 
-      {/* Navigation Tabs */}
-      <div className="container mx-auto mt-10">
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="grid w-full grid-cols-2 md:grid-cols-6 mb-10 bg-muted border border-border p-1 rounded-xl">
+      <main className="max-w-7xl mx-auto p-6 md:p-8">
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-8">
+          <TabsList className="bg-card border border-border p-1 h-auto flex flex-wrap gap-1 rounded-xl shadow-sm">
             <TabsTrigger value="dashboard" className="flex items-center gap-2 rounded-lg py-2">
               <Package className="w-4 h-4" />
               <span>Dashboard</span>
@@ -567,7 +580,7 @@ export default function Home() {
                 {filteredPedidos.map((pedido) => (
                   <Card key={pedido.id} className="border-none shadow-sm bg-card hover:shadow-lg transition-all duration-300">
                     <CardContent className="p-6">
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-6 items-center">
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6 items-center">
                         <div>
                           <p className="text-xs font-bold text-muted-foreground uppercase tracking-tighter">ID</p>
                           <p className="font-mono text-sm font-bold text-primary mt-1">{pedido.id}</p>
@@ -578,26 +591,25 @@ export default function Home() {
                           <p className="text-sm text-muted-foreground">{pedido.materialId}</p>
                         </div>
                         <div>
-                          <p className="text-xs font-bold text-muted-foreground uppercase tracking-tighter">Cantidad</p>
-                          <p className="text-2xl font-bold text-foreground mt-1">{pedido.cantidad}</p>
-                        </div>
-                        <div>
                           <p className="text-xs font-bold text-muted-foreground uppercase tracking-tighter">Estado</p>
-                          <Select value={pedido.estado} onValueChange={(value) => updatePedidoStatus(pedido.id, value)}>
-                            <SelectTrigger className="h-10 bg-background border-border mt-1">
+                          <Select
+                            value={pedido.estado}
+                            onValueChange={(v) => updatePedidoStatus(pedido.id, v)}
+                          >
+                            <SelectTrigger className="h-10 bg-background border-border">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent className="bg-card border-border">
-                              {STATUSES.map(status => (
-                                <SelectItem key={status} value={status}>{status}</SelectItem>
+                              {STATUSES.map(s => (
+                                <SelectItem key={s} value={s}>{s}</SelectItem>
                               ))}
                             </SelectContent>
                           </Select>
                         </div>
-                        <div className="flex justify-end gap-3">
-                          <div className="text-right">
-                            <p className="text-xs font-bold text-muted-foreground uppercase tracking-tighter">Fecha</p>
-                            <p className="text-sm text-foreground mt-1">{pedido.fecha}</p>
+                        <div className="flex justify-between items-center">
+                          <div>
+                            <p className="text-xs font-bold text-muted-foreground uppercase tracking-tighter">Cantidad</p>
+                            <p className="text-lg font-bold text-foreground mt-1">{pedido.cantidad}</p>
                           </div>
                           <Button variant="outline" size="icon" onClick={() => handleDeletePedido(pedido.id)} className="h-10 w-10 border-border hover:bg-red-50 text-red-500 hover:text-red-600">
                             <Trash2 className="w-4 h-4" />
@@ -748,194 +760,170 @@ export default function Home() {
             </Card>
           </TabsContent>
         </Tabs>
-      </div>
 
-      {/* Dialog Material */}
-      {dialogType === "material" && (
+        {/* Dialogs */}
         <Dialog open={showDialog} onOpenChange={setShowDialog}>
-          <DialogContent className="sm:max-w-[500px] bg-card border-border rounded-2xl p-8">
+          <DialogContent className="bg-card border-border max-w-2xl">
             <DialogHeader>
-              <DialogTitle className="text-2xl font-bold text-foreground">
-                {editingId ? "EDITAR MATERIAL" : "NUEVO MATERIAL"}
+              <DialogTitle className="text-2xl font-black uppercase tracking-tight">
+                {dialogType === "material" ? (editingId ? "Editar Material" : "Alta de Material") :
+                 dialogType === "consumo" ? "Registrar Consumo" : "Nuevo Pedido"}
               </DialogTitle>
             </DialogHeader>
-            <div className="grid gap-6 py-6">
-              <div className="grid gap-2">
-                <label className="text-sm font-bold text-muted-foreground uppercase">Nombre del Material</label>
-                <Input
-                  value={formData.nombre}
-                  onChange={(e) => setFormData({ ...formData, nombre: e.target.value })}
-                  className="h-12 bg-background border-border"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
+
+            {dialogType === "material" && (
+              <div className="space-y-6 py-4">
                 <div className="grid gap-2">
-                  <label className="text-sm font-bold text-muted-foreground uppercase">Categoría</label>
+                  <label className="text-sm font-bold text-muted-foreground uppercase">Nombre del Material</label>
+                  <Input
+                    placeholder="Ej: Electrodo E6013 3.2mm"
+                    value={formData.nombre}
+                    onChange={(e) => setFormData({ ...formData, nombre: e.target.value })}
+                    className="h-12 bg-background border-border"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="grid gap-2">
+                    <label className="text-sm font-bold text-muted-foreground uppercase">Categoría</label>
+                    <Select
+                      value={formData.categoria}
+                      onValueChange={(v) => setFormData({ ...formData, categoria: v })}
+                    >
+                      <SelectTrigger className="h-12 bg-background border-border">
+                        <SelectValue placeholder="Seleccionar..." />
+                      </SelectTrigger>
+                      <SelectContent className="bg-card border-border">
+                        {CATEGORIES.map(c => (
+                          <SelectItem key={c} value={c}>{c}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-2">
+                    <label className="text-sm font-bold text-muted-foreground uppercase">Proveedor</label>
+                    <Input
+                      value={formData.proveedor}
+                      onChange={(e) => setFormData({ ...formData, proveedor: e.target.value })}
+                      className="h-12 bg-background border-border"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="grid gap-2">
+                    <label className="text-sm font-bold text-muted-foreground uppercase">Stock Inicial</label>
+                    <Input
+                      type="number"
+                      value={formData.stockInicial}
+                      onChange={(e) => setFormData({ ...formData, stockInicial: Number(e.target.value) })}
+                      className="h-12 bg-background border-border"
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <label className="text-sm font-bold text-muted-foreground uppercase">Stock Mínimo</label>
+                    <Input
+                      type="number"
+                      value={formData.stockMinimo}
+                      onChange={(e) => setFormData({ ...formData, stockMinimo: Number(e.target.value) })}
+                      className="h-12 bg-background border-border"
+                    />
+                  </div>
+                </div>
+                <Button onClick={handleSaveMaterial} className="w-full h-14 bg-primary text-primary-foreground font-black text-lg uppercase tracking-widest mt-4">
+                  {editingId ? "Actualizar" : "Dar de Alta"}
+                </Button>
+              </div>
+            )}
+
+            {dialogType === "consumo" && (
+              <div className="space-y-6 py-4">
+                <div className="grid gap-2">
+                  <label className="text-sm font-bold text-muted-foreground uppercase">Material</label>
                   <Select
-                    value={formData.categoria}
-                    onValueChange={(v) => setFormData({ ...formData, categoria: v })}
+                    value={consumoFormData.materialId}
+                    onValueChange={(v) => setConsumoFormData({ ...consumoFormData, materialId: v })}
                   >
                     <SelectTrigger className="h-12 bg-background border-border">
-                      <SelectValue placeholder="Seleccionar..." />
+                      <SelectValue placeholder="Seleccionar material..." />
                     </SelectTrigger>
                     <SelectContent className="bg-card border-border">
-                      {CATEGORIES.map(c => (
-                        <SelectItem key={c} value={c}>{c}</SelectItem>
+                      {materiales.map(m => (
+                        <SelectItem key={m.id} value={m.id}>{m.nombre} (Stock: {m.stockInicial})</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
                 <div className="grid gap-2">
-                  <label className="text-sm font-bold text-muted-foreground uppercase">Proveedor</label>
-                  <Input
-                    value={formData.proveedor}
-                    onChange={(e) => setFormData({ ...formData, proveedor: e.target.value })}
-                    className="h-12 bg-background border-border"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="grid gap-2">
-                  <label className="text-sm font-bold text-muted-foreground uppercase">Stock Inicial</label>
+                  <label className="text-sm font-bold text-muted-foreground uppercase">Cantidad a Consumir</label>
                   <Input
                     type="number"
-                    value={formData.stockInicial}
-                    onChange={(e) => setFormData({ ...formData, stockInicial: Number(e.target.value) })}
+                    value={consumoFormData.cantidad}
+                    onChange={(e) => setConsumoFormData({ ...consumoFormData, cantidad: Number(e.target.value) })}
                     className="h-12 bg-background border-border"
                   />
                 </div>
+                <Button onClick={handleSaveConsumo} className="w-full h-14 bg-primary text-primary-foreground font-black text-lg uppercase tracking-widest mt-4">
+                  Confirmar Consumo
+                </Button>
+              </div>
+            )}
+
+            {dialogType === "pedido" && (
+              <div className="space-y-6 py-4">
                 <div className="grid gap-2">
-                  <label className="text-sm font-bold text-muted-foreground uppercase">Stock Mínimo</label>
-                  <Input
-                    type="number"
-                    value={formData.stockMinimo}
-                    onChange={(e) => setFormData({ ...formData, stockMinimo: Number(e.target.value) })}
-                    className="h-12 bg-background border-border"
-                  />
+                  <label className="text-sm font-bold text-muted-foreground uppercase">Material</label>
+                  <Select
+                    value={pedidoFormData.materialId}
+                    onValueChange={(v) => setPedidoFormData({ ...pedidoFormData, materialId: v })}
+                  >
+                    <SelectTrigger className="h-12 bg-background border-border">
+                      <SelectValue placeholder="Seleccionar material..." />
+                    </SelectTrigger>
+                    <SelectContent className="bg-card border-border">
+                      {materiales.map(m => (
+                        <SelectItem key={m.id} value={m.id}>{m.nombre}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="grid gap-2">
+                    <label className="text-sm font-bold text-muted-foreground uppercase">Cantidad</label>
+                    <Input
+                      type="number"
+                      value={pedidoFormData.cantidad}
+                      onChange={(e) => setPedidoFormData({ ...pedidoFormData, cantidad: Number(e.target.value) })}
+                      className="h-12 bg-background border-border"
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <label className="text-sm font-bold text-muted-foreground uppercase">Estado</label>
+                    <Select
+                      value={pedidoFormData.estado}
+                      onValueChange={(v) => setPedidoFormData({ ...pedidoFormData, estado: v })}
+                    >
+                      <SelectTrigger className="h-12 bg-background border-border">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent className="bg-card border-border">
+                        {STATUSES.map(s => (
+                          <SelectItem key={s} value={s}>{s}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <Button onClick={handleSavePedido} className="w-full h-14 bg-primary text-primary-foreground font-black text-lg uppercase tracking-widest mt-4">
+                  Crear Pedido
+                </Button>
               </div>
-            </div>
-            <div className="flex justify-end gap-3 mt-4">
-              <Button variant="ghost" onClick={() => setShowDialog(false)} className="h-12 px-6 font-bold text-muted-foreground">
-                CANCELAR
-              </Button>
-              <Button onClick={handleSaveMaterial} className="h-12 px-8 bg-primary hover:bg-primary/90 text-primary-foreground font-bold rounded-xl shadow-md">
-                GUARDAR CAMBIOS
-              </Button>
-            </div>
+            )}
           </DialogContent>
         </Dialog>
-      )}
+      </main>
 
-      {/* Dialog Consumo */}
-      {dialogType === "consumo" && (
-        <Dialog open={showDialog} onOpenChange={setShowDialog}>
-          <DialogContent className="sm:max-w-[500px] bg-card border-border rounded-2xl p-8">
-            <DialogHeader>
-              <DialogTitle className="text-2xl font-bold text-foreground">REGISTRAR CONSUMO</DialogTitle>
-            </DialogHeader>
-            <div className="grid gap-6 py-6">
-              <div className="grid gap-2">
-                <label className="text-sm font-bold text-muted-foreground uppercase">Material</label>
-                <Select
-                  value={consumoFormData.materialId}
-                  onValueChange={(v) => setConsumoFormData({ ...consumoFormData, materialId: v })}
-                >
-                  <SelectTrigger className="h-12 bg-background border-border">
-                    <SelectValue placeholder="Seleccionar material..." />
-                  </SelectTrigger>
-                  <SelectContent className="bg-card border-border">
-                    {materiales.map(m => (
-                      <SelectItem key={m.id} value={m.id}>{m.nombre} ({m.id})</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="grid gap-2">
-                <label className="text-sm font-bold text-muted-foreground uppercase">Cantidad Consumida</label>
-                <Input
-                  type="number"
-                  value={consumoFormData.cantidad}
-                  onChange={(e) => setConsumoFormData({ ...consumoFormData, cantidad: Number(e.target.value) })}
-                  className="h-12 bg-background border-border"
-                  min="1"
-                />
-              </div>
-            </div>
-            <div className="flex justify-end gap-3 mt-4">
-              <Button variant="ghost" onClick={() => setShowDialog(false)} className="h-12 px-6 font-bold text-muted-foreground">
-                CANCELAR
-              </Button>
-              <Button onClick={handleSaveConsumo} className="h-12 px-8 bg-primary hover:bg-primary/90 text-primary-foreground font-bold rounded-xl shadow-md">
-                REGISTRAR
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
-      )}
-
-      {/* Dialog Pedido */}
-      {dialogType === "pedido" && (
-        <Dialog open={showDialog} onOpenChange={setShowDialog}>
-          <DialogContent className="sm:max-w-[500px] bg-card border-border rounded-2xl p-8">
-            <DialogHeader>
-              <DialogTitle className="text-2xl font-bold text-foreground">NUEVO PEDIDO</DialogTitle>
-            </DialogHeader>
-            <div className="grid gap-6 py-6">
-              <div className="grid gap-2">
-                <label className="text-sm font-bold text-muted-foreground uppercase">Material</label>
-                <Select
-                  value={pedidoFormData.materialId}
-                  onValueChange={(v) => setPedidoFormData({ ...pedidoFormData, materialId: v })}
-                >
-                  <SelectTrigger className="h-12 bg-background border-border">
-                    <SelectValue placeholder="Seleccionar material..." />
-                  </SelectTrigger>
-                  <SelectContent className="bg-card border-border">
-                    {materiales.map(m => (
-                      <SelectItem key={m.id} value={m.id}>{m.nombre} ({m.id})</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="grid gap-2">
-                <label className="text-sm font-bold text-muted-foreground uppercase">Cantidad</label>
-                <Input
-                  type="number"
-                  value={pedidoFormData.cantidad}
-                  onChange={(e) => setPedidoFormData({ ...pedidoFormData, cantidad: Number(e.target.value) })}
-                  className="h-12 bg-background border-border"
-                  min="1"
-                />
-              </div>
-              <div className="grid gap-2">
-                <label className="text-sm font-bold text-muted-foreground uppercase">Estado</label>
-                <Select
-                  value={pedidoFormData.estado}
-                  onValueChange={(v) => setPedidoFormData({ ...pedidoFormData, estado: v })}
-                >
-                  <SelectTrigger className="h-12 bg-background border-border">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="bg-card border-border">
-                    {STATUSES.map(status => (
-                      <SelectItem key={status} value={status}>{status}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="flex justify-end gap-3 mt-4">
-              <Button variant="ghost" onClick={() => setShowDialog(false)} className="h-12 px-6 font-bold text-muted-foreground">
-                CANCELAR
-              </Button>
-              <Button onClick={handleSavePedido} className="h-12 px-8 bg-primary hover:bg-primary/90 text-primary-foreground font-bold rounded-xl shadow-md">
-                CREAR PEDIDO
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
-      )}
+      <footer className="max-w-7xl mx-auto p-8 text-center text-muted-foreground">
+        <p className="text-xs font-bold uppercase tracking-widest opacity-40">v1.0 • Curso Soldadura</p>
+      </footer>
     </div>
   );
 }
