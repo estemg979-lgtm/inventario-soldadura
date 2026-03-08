@@ -260,13 +260,45 @@ export default function Home() {
         const data = event.target?.result as ArrayBuffer;
         const workbook = XLSX.read(data, { type: "array" });
         
-        // Leer Materiales
+        // Función auxiliar para limpiar filas vacías
+        const cleanData = <T extends { id?: string; nombre?: string; materialNombre?: string }>(data: T[]) => {
+          return data.filter(item => 
+            // Solo dejamos filas que tengan un ID y algún nombre/referencia
+            (item.id) && (item.nombre || item.materialNombre)
+          );
+        };
+
+        // Leer e Importar Materiales
         if (workbook.SheetNames.includes("Materiales")) {
-          const materialesData = XLSX.utils.sheet_to_json<Material>(workbook.Sheets["Materiales"]);
-          if (materialesData.length > 0) {
-            saveMateriales(materialesData);
-          }
+          const raw = XLSX.utils.sheet_to_json<Material>(workbook.Sheets["Materiales"]);
+          const filtered = cleanData(raw);
+          if (filtered.length > 0) saveMateriales(filtered);
         }
+
+        // Leer e Importar Consumos
+        if (workbook.SheetNames.includes("Consumos")) {
+          const raw = XLSX.utils.sheet_to_json<Consumo>(workbook.Sheets["Consumos"]);
+          const filtered = cleanData(raw);
+          if (filtered.length > 0) saveConsumos(filtered);
+        }
+
+        // Leer e Importar Pedidos
+        if (workbook.SheetNames.includes("Pedidos")) {
+          const raw = XLSX.utils.sheet_to_json<Pedido>(workbook.Sheets["Pedidos"]);
+          const filtered = cleanData(raw);
+          if (filtered.length > 0) savePedidos(filtered);
+        }
+
+        toast.success("Datos importados correctamente (filas vacías ignoradas)");
+        // Limpiar el input para permitir re-subir el mismo archivo si se desea
+        e.target.value = ""; 
+      } catch (error) {
+        console.error("Error detallado:", error);
+        toast.error("Error al importar archivo. Verifica que sea un Excel válido");
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  };
 
         // Leer Consumos
         if (workbook.SheetNames.includes("Consumos")) {
